@@ -78,7 +78,7 @@ nested pagers or appearance callbacks.
 `fix/PagerViewProvider.swift` holds the patched file: the hosting controller
 is attached to its first parent, and detached, on the next main queue turn
 instead of inside the view callbacks. Moving it between parents stays
-synchronous (#1098). To try it:
+synchronous ([#1098](https://github.com/callstack/react-native-pager-view/issues/1098)). To try it:
 
 ```sh
 cp fix/PagerViewProvider.swift node_modules/react-native-pager-view/ios/PagerViewProvider.swift
