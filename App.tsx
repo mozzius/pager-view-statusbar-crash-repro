@@ -1,8 +1,11 @@
 import {useEffect, useRef, useState} from 'react'
 import {Pressable, StatusBar, StyleSheet, Text, View} from 'react-native'
 import PagerView from 'react-native-pager-view'
-import {NavigationContainer} from '@react-navigation/native'
-import {createNativeStackNavigator} from '@react-navigation/native-stack'
+import {NavigationContainer, useNavigation} from '@react-navigation/native'
+import {
+  createNativeStackNavigator,
+  type NativeStackNavigationProp,
+} from '@react-navigation/native-stack'
 import {SafeAreaProvider} from 'react-native-safe-area-context'
 
 import {blockMainThread} from './modules/main-thread-blocker'
@@ -30,9 +33,13 @@ import {blockMainThread} from './modules/main-thread-blocker'
  * controller.
  */
 
-const Stack = createNativeStackNavigator()
+type StackParams = {Home: undefined; Nested: undefined}
+
+const Stack = createNativeStackNavigator<StackParams>()
 
 function HomeScreen() {
+  const navigation =
+    useNavigation<NativeStackNavigationProp<StackParams, 'Home'>>()
   return (
     <View style={styles.home}>
       <Text style={styles.title}>Native stack screen</Text>
@@ -41,6 +48,63 @@ function HomeScreen() {
         below. Each press hides or shows the status bar and remounts the
         PagerView at the same time.
       </Text>
+      <Pressable
+        style={[styles.button, styles.homeButton]}
+        onPress={() => navigation.navigate('Nested')}>
+        <Text style={styles.buttonText}>Nested pagers (regression check)</Text>
+      </Pressable>
+      {/* Regression check: a pager in a screen that gets covered and uncovered. */}
+      <PagerView style={styles.homePager} initialPage={0}>
+        {['#93c5fd', '#86efac'].map((color, i) => (
+          <View key={color} style={[styles.page, {backgroundColor: color}]}>
+            <Text style={styles.pageText}>Home pager {i + 1}</Text>
+          </View>
+        ))}
+      </PagerView>
+    </View>
+  )
+}
+
+/**
+ * Regression check for the fix, not part of the crash repro: nested pagers
+ * whose outer pager is rebuilt when its page count changes, which moves each
+ * inner pager into a new page view controller (see pager-view #1098). It must
+ * not crash with UIViewControllerHierarchyInconsistency.
+ */
+function NestedScreen() {
+  const [count, setCount] = useState(2)
+  return (
+    <View style={styles.nested}>
+      <View style={styles.nestedControls}>
+        <Pressable
+          style={styles.button}
+          onPress={() => setCount(c => c + 1)}>
+          <Text style={styles.buttonText}>Add page ({count})</Text>
+        </Pressable>
+        <Pressable
+          style={styles.button}
+          onPress={() => setCount(c => Math.max(1, c - 1))}>
+          <Text style={styles.buttonText}>Remove page</Text>
+        </Pressable>
+      </View>
+      <PagerView style={styles.outerPager} initialPage={0}>
+        {Array.from({length: count}, (_, i) => (
+          <View key={i} style={styles.outerPage}>
+            <Text style={styles.title}>Outer page {i + 1}</Text>
+            <PagerView style={styles.innerPager} initialPage={0}>
+              {['#fbbf24', '#a78bfa', '#f472b6'].map((color, j) => (
+                <View
+                  key={color}
+                  style={[styles.page, {backgroundColor: color}]}>
+                  <Text style={styles.pageText}>
+                    Inner {i + 1}.{j + 1}
+                  </Text>
+                </View>
+              ))}
+            </PagerView>
+          </View>
+        ))}
+      </PagerView>
     </View>
   )
 }
@@ -110,6 +174,7 @@ export default function App() {
         <NavigationContainer>
           <Stack.Navigator>
             <Stack.Screen name="Home" component={HomeScreen} />
+            <Stack.Screen name="Nested" component={NestedScreen} />
           </Stack.Navigator>
         </NavigationContainer>
         <Overlay />
@@ -131,6 +196,13 @@ const styles = StyleSheet.create({
     height: 320,
   },
   pager: {flex: 1},
+  homeButton: {flex: 0},
+  homePager: {height: 120},
+  nested: {flex: 1, paddingBottom: 320},
+  nestedControls: {flexDirection: 'row', gap: 12, padding: 16},
+  outerPager: {flex: 1},
+  outerPage: {flex: 1, padding: 16, gap: 12},
+  innerPager: {height: 200},
   page: {flex: 1, alignItems: 'center', justifyContent: 'center'},
   pageText: {fontSize: 20, fontWeight: '600', color: 'white'},
   controls: {

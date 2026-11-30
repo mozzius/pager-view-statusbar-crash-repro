@@ -63,11 +63,22 @@ updateState`, `ShadowTree::commit(mountSynchronously=true)`, and
 `RCTMountingManager`, to `PagerViewProvider.setupView()` →
 `addChildViewController:`.
 
+## Regression checks for the fix
+
+The Home screen also has a small pager, and a **Nested pagers** button that
+pushes a screen with pagers inside a pager's pages. **Add page** / **Remove
+page** change the outer page count. That rebuilds the outer pager and moves the
+inner pagers into new page view controllers, the case from
+[#1098](https://github.com/callstack/react-native-pager-view/issues/1098).
+Neither is part of the crash repro; they check that the fix doesn't break
+nested pagers or appearance callbacks.
+
 ## Fix
 
 `fix/PagerViewProvider.swift` holds the patched file: the hosting controller
-is attached, moved and detached on the next main queue turn, instead of inside
-the view callbacks. To try it:
+is attached to its first parent, and detached, on the next main queue turn
+instead of inside the view callbacks. Moving it between parents stays
+synchronous (#1098). To try it:
 
 ```sh
 cp fix/PagerViewProvider.swift node_modules/react-native-pager-view/ios/PagerViewProvider.swift
