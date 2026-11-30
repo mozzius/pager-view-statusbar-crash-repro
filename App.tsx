@@ -5,6 +5,8 @@ import {NavigationContainer} from '@react-navigation/native'
 import {createNativeStackNavigator} from '@react-navigation/native-stack'
 import {SafeAreaProvider} from 'react-native-safe-area-context'
 
+import {blockMainThread} from './modules/main-thread-blocker'
+
 /*
  * Repro: "Collection <__NSArrayM> was mutated while being enumerated" in
  * -[UIViewController _recursiveUpdateContentOverlayInsetsFromParentIfNecessary]
@@ -30,13 +32,6 @@ import {SafeAreaProvider} from 'react-native-safe-area-context'
 
 const Stack = createNativeStackNavigator()
 
-/**
- * Number of views mounted to keep the main thread busy, so the status bar
- * update reaches the main thread after React has committed the new PagerView
- * but before that commit has been mounted.
- */
-const BUSY_VIEW_COUNT = 3000
-
 function HomeScreen() {
   return (
     <View style={styles.home}>
@@ -52,23 +47,27 @@ function HomeScreen() {
 
 function Overlay() {
   const [pagerKey, setPagerKey] = useState(0)
-  const [busyKey, setBusyKey] = useState(0)
   const [presses, setPresses] = useState(0)
   const [stress, setStress] = useState(false)
   const hidden = useRef(false)
 
   const trigger = () => {
     setPresses(n => n + 1)
-    // Mount a lot of views so the main thread is busy for a while.
-    setBusyKey(k => k + 1)
-    setTimeout(() => {
-      // Queued on the main thread behind the busy mount...
-      hidden.current = !hidden.current
-      StatusBar.setHidden(hidden.current, 'fade')
-      // ...while React commits a brand-new PagerView, whose mount is queued
-      // behind the status bar update.
-      setPagerKey(k => k + 1)
-    }, 0)
+    /*
+     * Stand-in for real main-thread work (in the app it was a rotation). It
+     * only makes the timing deterministic:
+     * 1. The main thread sleeps for 100ms.
+     * 2. The status bar update is queued on the main thread behind it.
+     * 3. React commits a brand-new PagerView meanwhile, and its mount is queued
+     *    behind the status bar update.
+     * So when the status bar update runs, the new PagerView is committed but
+     * not mounted yet, and react-native-screens' SafeAreaView mounts it from
+     * inside UIKit's safe area walk.
+     */
+    blockMainThread(100)
+    hidden.current = !hidden.current
+    StatusBar.setHidden(hidden.current, 'fade')
+    setPagerKey(k => k + 1)
   }
 
   useEffect(() => {
@@ -79,11 +78,6 @@ function Overlay() {
 
   return (
     <View style={styles.overlay} pointerEvents="box-none">
-      <View style={styles.busy} pointerEvents="none">
-        {Array.from({length: BUSY_VIEW_COUNT}, (_, i) => (
-          <View key={`${busyKey}-${i}`} style={styles.busyView} />
-        ))}
-      </View>
       <PagerView key={pagerKey} style={styles.pager} initialPage={0}>
         {['#f87171', '#60a5fa', '#34d399'].map((color, i) => (
           <View key={color} style={[styles.page, {backgroundColor: color}]}>
@@ -136,14 +130,6 @@ const styles = StyleSheet.create({
     bottom: 0,
     height: 320,
   },
-  busy: {
-    position: 'absolute',
-    width: 1,
-    height: 1,
-    overflow: 'hidden',
-    opacity: 0,
-  },
-  busyView: {width: 1, height: 1},
   pager: {flex: 1},
   page: {flex: 1, alignItems: 'center', justifyContent: 'center'},
   pageText: {fontSize: 20, fontWeight: '600', color: 'white'},

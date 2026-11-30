@@ -47,10 +47,14 @@ iPhones the inset stays the same, so nothing happens.
    `children` UIKit is enumerating, and UIKit throws.
 
 The overlay is outside the navigator, like an app-level image lightbox, so the
-pager's hosting controller is a child of the root view controller. The app
-mounts a few thousand empty views first to keep the main thread busy, so that
-the status bar update runs after React commits the new pager but before that
-commit is mounted. In a real app, main thread work does the same job.
+pager's hosting controller is a child of the root view controller.
+
+To make the timing deterministic, each press first queues a 100ms sleep on the
+main thread (`modules/main-thread-blocker`, a tiny local Expo module). The
+status bar update then waits in the main queue behind it while React commits
+the new pager, so it runs after that commit but before its mount. In a real
+app, ordinary main thread work (in ours, a rotation) opens the same window, so
+it crashes there without any helper.
 
 The full lldb backtrace from the original crash (in the Bluesky app) shows the
 whole chain, from `RCTStatusBarAppearance` through the UIKit walk,

@@ -334,19 +334,22 @@ final class PagerViewProvider: UIView, RNCPagerViewProviding {
     }
 
     isParentViewControllerSyncScheduled = true
+    // Holds the hosting controller strongly: an unmounted pager can be
+    // deallocated before this runs, and must still detach it then.
     DispatchQueue.main.async { [weak self] in
-      guard let self else { return }
-      self.isParentViewControllerSyncScheduled = false
-      self.syncParentViewController(to: self.targetParentViewController())
+      self?.isParentViewControllerSyncScheduled = false
+      Self.sync(hostingController, to: self?.targetParentViewController())
     }
   }
 
   /// SwiftUI can recreate the page controller around this React view while
   /// preserving the view itself. Keep the hosting controller attached to the
   /// current page controller so UIKit's view-controller hierarchy stays valid.
-  private func syncParentViewController(to parentViewController: UIViewController?) {
-    guard let hostingController,
-          hostingController.parent !== parentViewController else {
+  private static func sync(
+    _ hostingController: UIHostingController<PagerView>,
+    to parentViewController: UIViewController?
+  ) {
+    guard hostingController.parent !== parentViewController else {
       return
     }
 
